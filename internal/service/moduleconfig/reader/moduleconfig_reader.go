@@ -128,6 +128,20 @@ func ValidateModuleConfig(moduleConfig *contentprovider.ModuleConfig) error {
 		return fmt.Errorf("failed to validate manager: %w", err)
 	}
 
+	if err := ValidateIgnoredEnvVars(moduleConfig.IgnoredEnvVars); err != nil {
+		return fmt.Errorf("failed to validate ignoredEnvVars: %w", err)
+	}
+
+	return nil
+}
+
+func ValidateIgnoredEnvVars(names []string) error {
+	for _, name := range names {
+		if strings.TrimSpace(name) == "" {
+			return fmt.Errorf("entries must not be empty: %w", commonerrors.ErrInvalidOption)
+		}
+	}
+
 	return nil
 }
 

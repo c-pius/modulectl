@@ -40,6 +40,7 @@ The module config file is a YAML file used to configure the following attributes
     version:            a string, required, the API version of the module resource
     kind:               a string, required, the API kind of the module resource
 - associatedResources:  a list of Group-Version-Kind(GVK), optional, resources that should be cleaned up with the module deletion
+- ignoredEnvVars:       a list of strings, optional, names of container env vars whose values are never treated as images; all other env values that look like an image reference are
 - resources:            a map with string keys and values, optional, additional resources of the module that may be fetched
     - name:             a string, required, the name of the resource
       link:             a URL, required, the link to the resource

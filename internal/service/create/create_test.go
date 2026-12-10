@@ -394,6 +394,6 @@ func (ivs *imageVersionVerifierErrorStub) VerifyModuleResources(_ *contentprovid
 
 type manifestServiceStub struct{}
 
-func (*manifestServiceStub) ExtractImagesFromManifest(_ string) ([]string, error) {
+func (*manifestServiceStub) ExtractImagesFromManifest(_ string, _ []string) ([]string, error) {
 	return []string{"image1:latest", "image2:v1.0"}, nil
 }

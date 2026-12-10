@@ -64,7 +64,7 @@ type ImageVersionVerifierService interface {
 }
 
 type ManifestService interface {
-	ExtractImagesFromManifest(manifestPath string) ([]string, error)
+	ExtractImagesFromManifest(manifestPath string, ignoredEnvVars []string) ([]string, error)
 }
 
 type Service struct {
@@ -197,7 +197,7 @@ func (s *Service) createComponentConstructor(moduleConfig *contentprovider.Modul
 		return fmt.Errorf("failed to add git sources to constructor: %w", err)
 	}
 
-	images, err := s.extractImagesFromManifest(resourcePaths.RawManifest, opts)
+	images, err := s.extractImagesFromManifest(resourcePaths.RawManifest, moduleConfig.IgnoredEnvVars, opts)
 	if err != nil {
 		return fmt.Errorf("failed to extract images from manifest: %w", err)
 	}
@@ -261,9 +261,13 @@ func (s *Service) createComponentConstructor(moduleConfig *contentprovider.Modul
 	return nil
 }
 
-func (s *Service) extractImagesFromManifest(manifestFilePath string, opts Options) ([]string, error) {
+func (s *Service) extractImagesFromManifest(
+	manifestFilePath string,
+	ignoredEnvVars []string,
+	opts Options,
+) ([]string, error) {
 	opts.Out.Write("- Extracting images from raw manifest\n")
-	images, err := s.manifestService.ExtractImagesFromManifest(manifestFilePath)
+	images, err := s.manifestService.ExtractImagesFromManifest(manifestFilePath, ignoredEnvVars)
 	if err != nil {
 		return nil, fmt.Errorf("failed to extract images from manifest: %w", err)
 	}

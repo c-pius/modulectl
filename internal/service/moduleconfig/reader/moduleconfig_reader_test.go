@@ -655,3 +655,50 @@ var errReadingFile = errors.New("some error reading file")
 func (*fileDoesNotExistStub) ReadFile(_ string) ([]byte, error) {
 	return nil, errReadingFile
 }
+
+func Test_ValidateIgnoredEnvVars(t *testing.T) {
+	tests := []struct {
+		name    string
+		names   []string
+		wantErr bool
+	}{
+		{name: "nil", names: nil},
+		{name: "empty", names: []string{}},
+		{name: "valid names", names: []string{"HELPER_IMAGE", "sidecar.image"}},
+		{name: "empty entry", names: []string{"HELPER_IMAGE", ""}, wantErr: true},
+		{name: "blank entry", names: []string{"  "}, wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := moduleconfigreader.ValidateIgnoredEnvVars(tt.names)
+
+			if tt.wantErr {
+				require.ErrorIs(t, err, commonerrors.ErrInvalidOption)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
+func Test_ParseModuleConfig_ReadsIgnoredEnvVars(t *testing.T) {
+	result, err := moduleconfigreader.ParseModuleConfig(moduleConfigFile, &fileWithIgnoredEnvVarsStub{})
+
+	require.NoError(t, err)
+	require.Equal(t, []string{"JAVA_TOOL_OPTIONS", "GIT_REF"}, result.IgnoredEnvVars)
+}
+
+func Test_ParseModuleConfig_IgnoredEnvVarsAreEmptyByDefault(t *testing.T) {
+	result, err := moduleconfigreader.ParseModuleConfig(moduleConfigFile, &fileExistsStub{})
+
+	require.NoError(t, err)
+	require.Empty(t, result.IgnoredEnvVars)
+}
+
+type fileWithIgnoredEnvVarsStub struct{}
+
+func (*fileWithIgnoredEnvVarsStub) ReadFile(_ string) ([]byte, error) {
+	return []byte("name: github.com/module-name\nversion: 0.0.1\n" +
+		"ignoredEnvVars:\n  - JAVA_TOOL_OPTIONS\n  - GIT_REF\n"), nil
+}

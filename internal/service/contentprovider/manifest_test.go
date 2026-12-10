@@ -73,7 +73,7 @@ func TestExtractImagesFromManifest_Deployment(t *testing.T) {
 	}
 	manifest, _ := contentprovider.NewManifest(mockParser)
 
-	images, err := manifest.ExtractImagesFromManifest("test.yaml")
+	images, err := manifest.ExtractImagesFromManifest("test.yaml", nil)
 	require.NoError(t, err)
 	require.Len(t, images, 2)
 	require.Contains(t, images, "app:v1.0.0")
@@ -90,7 +90,7 @@ func TestExtractImagesFromManifest_StatefulSet(t *testing.T) {
 	}
 	manifest, _ := contentprovider.NewManifest(mockParser)
 
-	images, err := manifest.ExtractImagesFromManifest("test.yaml")
+	images, err := manifest.ExtractImagesFromManifest("test.yaml", nil)
 	require.NoError(t, err)
 	require.Len(t, images, 1)
 	require.Contains(t, images, "postgres:13")
@@ -108,7 +108,7 @@ func TestExtractImagesFromManifest_InitContainers(t *testing.T) {
 	}
 	manifest, _ := contentprovider.NewManifest(mockParser)
 
-	images, err := manifest.ExtractImagesFromManifest("test.yaml")
+	images, err := manifest.ExtractImagesFromManifest("test.yaml", nil)
 	require.NoError(t, err)
 	require.Len(t, images, 2)
 	require.Contains(t, images, "app:v1.0.0")
@@ -137,7 +137,7 @@ func TestExtractImagesFromManifest_InvalidContainerImage_ReturnsError(t *testing
 			}
 			manifest, _ := contentprovider.NewManifest(mockParser)
 
-			_, err := manifest.ExtractImagesFromManifest("test.yaml")
+			_, err := manifest.ExtractImagesFromManifest("test.yaml", nil)
 			require.Error(t, err)
 
 			if tt.expectedError != nil {
@@ -165,7 +165,7 @@ func TestExtractImagesFromManifest_EnvImages(t *testing.T) {
 	}
 	manifest, _ := contentprovider.NewManifest(mockParser)
 
-	images, err := manifest.ExtractImagesFromManifest("test.yaml")
+	images, err := manifest.ExtractImagesFromManifest("test.yaml", nil)
 	require.NoError(t, err)
 	require.Len(t, images, 3)
 	require.Contains(t, images, "app:v1.0.0")
@@ -190,7 +190,7 @@ func TestExtractImagesFromManifest_EnvNonImageValuesWithColon_AreIgnored(t *test
 	}
 	manifest, _ := contentprovider.NewManifest(mockParser)
 
-	images, err := manifest.ExtractImagesFromManifest("test.yaml")
+	images, err := manifest.ExtractImagesFromManifest("test.yaml", nil)
 	require.NoError(t, err)
 	require.Len(t, images, 2)
 	require.Contains(t, images, "app:v1.0.0")
@@ -213,7 +213,7 @@ func TestExtractImagesFromManifest_EnvImageWithDisallowedTag_ReturnsError(t *tes
 	}
 	manifest, _ := contentprovider.NewManifest(mockParser)
 
-	_, err := manifest.ExtractImagesFromManifest("test.yaml")
+	_, err := manifest.ExtractImagesFromManifest("test.yaml", nil)
 	require.ErrorIs(t, err, image.ErrDisallowedTag)
 }
 
@@ -227,7 +227,7 @@ func TestExtractImagesFromManifest_DisallowedTag(t *testing.T) {
 	}
 	manifest, _ := contentprovider.NewManifest(mockParser)
 
-	images, err := manifest.ExtractImagesFromManifest("test.yaml")
+	images, err := manifest.ExtractImagesFromManifest("test.yaml", nil)
 	require.Error(t, err)
 	require.Nil(t, images)
 	require.Contains(t, err.Error(), "image tag is disallowed")
@@ -246,7 +246,7 @@ func TestExtractImagesFromManifest_DuplicateImages(t *testing.T) {
 	}
 	manifest, _ := contentprovider.NewManifest(mockParser)
 
-	images, err := manifest.ExtractImagesFromManifest("test.yaml")
+	images, err := manifest.ExtractImagesFromManifest("test.yaml", nil)
 	require.NoError(t, err)
 	require.Len(t, images, 1)
 	require.Contains(t, images, "shared:v1.0.0")
@@ -258,7 +258,7 @@ func TestExtractImagesFromManifest_ParserError(t *testing.T) {
 	}
 	manifest, _ := contentprovider.NewManifest(mockParser)
 
-	images, err := manifest.ExtractImagesFromManifest("test.yaml")
+	images, err := manifest.ExtractImagesFromManifest("test.yaml", nil)
 	require.Error(t, err)
 	require.Nil(t, images)
 	require.Contains(t, err.Error(), "failed to parse manifest")
@@ -273,7 +273,7 @@ func TestExtractImagesFromManifest_EmptyContainers(t *testing.T) {
 	}
 	manifest, _ := contentprovider.NewManifest(mockParser)
 
-	images, err := manifest.ExtractImagesFromManifest("test.yaml")
+	images, err := manifest.ExtractImagesFromManifest("test.yaml", nil)
 	require.NoError(t, err)
 	require.Empty(t, images)
 }
@@ -290,7 +290,7 @@ func TestExtractImagesFromManifest_UnsupportedResourceType_IgnoresResource(t *te
 	}
 	manifest, _ := contentprovider.NewManifest(mockParser)
 
-	images, err := manifest.ExtractImagesFromManifest("test.yaml")
+	images, err := manifest.ExtractImagesFromManifest("test.yaml", nil)
 	require.NoError(t, err)
 	require.Len(t, images, 1)
 	require.Contains(t, images, "app:v1.0.0")
@@ -314,7 +314,7 @@ func TestExtractImagesFromManifest_MalformedContainer(t *testing.T) {
 		},
 	}
 	manifest, _ := contentprovider.NewManifest(mockParser)
-	images, err := manifest.ExtractImagesFromManifest("test.yaml")
+	images, err := manifest.ExtractImagesFromManifest("test.yaml", nil)
 	require.NoError(t, err)
 	require.Empty(t, images)
 }
@@ -532,5 +532,120 @@ func extractImages(t *testing.T, container containerSpec) ([]string, error) {
 	manifest, err := contentprovider.NewManifest(mockParser)
 	require.NoError(t, err)
 
-	return manifest.ExtractImagesFromManifest("test.yaml")
+	return manifest.ExtractImagesFromManifest("test.yaml", nil)
+}
+
+func TestExtractImagesFromManifest_IgnoredEnvVars(t *testing.T) {
+	const (
+		mainImage   = "registry.io/app:v1.0.0"
+		helperImage = "registry.io/helper:v2.0.0"
+		otherImage  = "registry.io/other:v3.0.0"
+	)
+
+	tests := []struct {
+		name           string
+		ignoredEnvVars []string
+		envVars        []envVar
+		expected       []string
+		expectedErr    error
+		expectErr      bool
+	}{
+		{
+			name:           "not set detects every image like env value",
+			ignoredEnvVars: nil,
+			envVars: []envVar{
+				{name: "HELPER", value: helperImage},
+				{name: "OTHER", value: otherImage},
+				{name: "HOST", value: "host:8080"},
+				{name: "JAVA_TOOL_OPTIONS", value: "-XX:UseAVX=2"},
+			},
+			expected: []string{mainImage, helperImage, otherImage, "host:8080"},
+		},
+		{
+			name:           "empty list behaves like not set",
+			ignoredEnvVars: []string{},
+			envVars:        []envVar{{name: "HELPER", value: helperImage}},
+			expected:       []string{mainImage, helperImage},
+		},
+		{
+			name:           "listed env vars are not treated as images",
+			ignoredEnvVars: []string{"HOST"},
+			envVars: []envVar{
+				{name: "HELPER", value: helperImage},
+				{name: "HOST", value: "host:8080"},
+			},
+			expected: []string{mainImage, helperImage},
+		},
+		{
+			name:           "listed env var with a valid image is ignored too",
+			ignoredEnvVars: []string{"HELPER"},
+			envVars:        []envVar{{name: "HELPER", value: helperImage}},
+			expected:       []string{mainImage},
+		},
+		{
+			name:           "listed env var with a disallowed tag does not fail",
+			ignoredEnvVars: []string{"GIT_REF"},
+			envVars: []envVar{
+				{name: "GIT_REF", value: "origin:main"},
+				{name: "HELPER", value: helperImage},
+			},
+			expected: []string{mainImage, helperImage},
+		},
+		{
+			name:           "unlisted env vars are still detected when the list is set",
+			ignoredEnvVars: []string{"HOST"},
+			envVars: []envVar{
+				{name: "HOST", value: "host:8080"},
+				{name: "NEW_IMAGE", value: otherImage},
+			},
+			expected: []string{mainImage, otherImage},
+		},
+		{
+			name:           "unlisted env var with a disallowed tag still fails",
+			ignoredEnvVars: []string{"HOST"},
+			envVars: []envVar{
+				{name: "HOST", value: "host:8080"},
+				{name: "GIT_REF", value: "origin:main"},
+			},
+			expectErr:   true,
+			expectedErr: image.ErrDisallowedTag,
+		},
+		{
+			name:           "unlisted env var that is not an image is ignored",
+			ignoredEnvVars: []string{"HOST"},
+			envVars:        []envVar{{name: "JAVA_TOOL_OPTIONS", value: "-XX:UseAVX=2"}},
+			expected:       []string{mainImage},
+		},
+		{
+			name:           "listed env var that does not exist is ignored",
+			ignoredEnvVars: []string{"MISSING"},
+			envVars:        []envVar{{name: "HELPER", value: helperImage}},
+			expected:       []string{mainImage, helperImage},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mockParser := &mockManifestParser{
+				manifests: []*unstructured.Unstructured{
+					createDeploymentWithEnvImages([]containerSpec{
+						{name: "app", image: mainImage, envVars: tt.envVars},
+					}),
+				},
+			}
+			manifest, err := contentprovider.NewManifest(mockParser)
+			require.NoError(t, err)
+
+			images, err := manifest.ExtractImagesFromManifest("test.yaml", tt.ignoredEnvVars)
+
+			if tt.expectErr {
+				require.ErrorIs(t, err, tt.expectedErr)
+
+				return
+			}
+
+			require.NoError(t, err)
+			require.ElementsMatch(t, tt.expected, images)
+		})
+	}
 }
