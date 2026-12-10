@@ -9,18 +9,15 @@ import (
 )
 
 const (
-	latestTag         = "latest"
-	mainTag           = "main"
-	minImageRefLength = 3
-	maxImageRefLength = 256
+	latestTag = "latest"
+	mainTag   = "main"
 )
 
 var (
-	ErrEmptyImageURL       = errors.New("empty image URL")
-	ErrImageNameExtraction = errors.New("could not extract image name")
-	ErrNoTagOrDigest       = errors.New("no tag or digest found")
-	ErrMissingImageTag     = errors.New("image is missing a tag")
-	ErrDisallowedTag       = errors.New("image tag is disallowed (latest/main)")
+	ErrEmptyImageURL   = errors.New("empty image URL")
+	ErrNoTagOrDigest   = errors.New("no tag or digest found")
+	ErrMissingImageTag = errors.New("image is missing a tag")
+	ErrDisallowedTag   = errors.New("image tag is disallowed (latest/main)")
 )
 
 type ImageInfo struct {
@@ -30,28 +27,13 @@ type ImageInfo struct {
 	FullURL string
 }
 
-// IsImageReferenceCandidate checks if the provided string is a valid candidate for an image reference.
+// IsImageReferenceCandidate reports whether the value is a tagged or digested image reference, i.e. it parses as
+// name[:tag][@digest] and has a tag or digest. It does not check the tag policy (see ValidateAndParseImageInfo).
+// Values without a tag or digest are not candidates, because free text such as "true" is also a valid image name.
 func IsImageReferenceCandidate(value string) bool {
-	if len(value) < minImageRefLength || len(value) > maxImageRefLength {
-		return false
-	}
+	_, err := ParseImageInfo(value)
 
-	// Exclude values that look like URLs (e.g., contain "://") as docker image references do not include schemes.
-	if strings.Contains(value, "://") {
-		return false
-	}
-
-	hasTagOrDigest := false
-	for _, c := range value {
-		switch c {
-		case ':', '@':
-			hasTagOrDigest = true
-		case ' ', '\t', '\n', '\r':
-			return false
-		}
-	}
-
-	return hasTagOrDigest
+	return err == nil
 }
 
 // ValidateAndParseImageInfo validates the image URL and parses it into ImageInfo.
@@ -78,21 +60,15 @@ func ParseImageInfo(imageURL string) (*ImageInfo, error) {
 		return nil, fmt.Errorf("failed to parse image reference: %w", ErrEmptyImageURL)
 	}
 
-	ref, err := reference.ParseAnyReference(imageURL)
+	ref, err := reference.ParseNormalizedNamed(imageURL)
 	if err != nil {
 		return nil, fmt.Errorf("invalid image reference: %w", err)
 	}
 
-	var imageName string
-	if named, ok := ref.(reference.Named); ok {
-		parts := strings.Split(named.Name(), "/")
-		imageName = parts[len(parts)-1]
-	} else {
-		return nil, fmt.Errorf("failed to extract image name from %s: %w", imageURL, ErrImageNameExtraction)
-	}
+	parts := strings.Split(ref.Name(), "/")
 
 	info := &ImageInfo{
-		Name:    imageName,
+		Name:    parts[len(parts)-1],
 		FullURL: imageURL,
 	}
 

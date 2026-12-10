@@ -9,6 +9,7 @@ import (
 
 	"github.com/kyma-project/modulectl/internal/common/types"
 	"github.com/kyma-project/modulectl/internal/service/contentprovider"
+	"github.com/kyma-project/modulectl/internal/service/image"
 )
 
 func TestNewManifest_NilParser(t *testing.T) {
@@ -84,7 +85,6 @@ func TestExtractImagesFromManifest_StatefulSet(t *testing.T) {
 		manifests: []*unstructured.Unstructured{
 			createStatefulSet("db", []containerSpec{
 				{name: "db", image: "postgres:13"},
-				{name: "not-an-image", image: "this-is-not-an-image"},
 			}),
 		},
 	}
@@ -103,7 +103,6 @@ func TestExtractImagesFromManifest_InitContainers(t *testing.T) {
 				{name: "main", image: "app:v1.0.0"},
 			}, []containerSpec{
 				{name: "init", image: "init:v1.0.0"},
-				{name: "not-an-image", image: "this-is-not-an-image"},
 			}),
 		},
 	}
@@ -114,6 +113,38 @@ func TestExtractImagesFromManifest_InitContainers(t *testing.T) {
 	require.Len(t, images, 2)
 	require.Contains(t, images, "app:v1.0.0")
 	require.Contains(t, images, "init:v1.0.0")
+}
+
+func TestExtractImagesFromManifest_InvalidContainerImage_ReturnsError(t *testing.T) {
+	tests := []struct {
+		name          string
+		img           string
+		expectedError error
+	}{
+		{name: "empty image", img: "", expectedError: image.ErrEmptyImageURL},
+		{name: "missing tag", img: "this-is-not-an-image", expectedError: image.ErrNoTagOrDigest},
+		{name: "uppercase repository", img: "Nginx:1.0", expectedError: nil},
+		{name: "truncated digest", img: "nginx@sha256:abc123", expectedError: nil},
+		{name: "not an image", img: "-XX:UseAVX=2", expectedError: nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mockParser := &mockManifestParser{
+				manifests: []*unstructured.Unstructured{
+					createDeploymentWithEnvImages([]containerSpec{{name: "app", image: tt.img}}),
+				},
+			}
+			manifest, _ := contentprovider.NewManifest(mockParser)
+
+			_, err := manifest.ExtractImagesFromManifest("test.yaml")
+			require.Error(t, err)
+
+			if tt.expectedError != nil {
+				require.ErrorIs(t, err, tt.expectedError)
+			}
+		})
+	}
 }
 
 func TestExtractImagesFromManifest_EnvImages(t *testing.T) {
@@ -140,6 +171,50 @@ func TestExtractImagesFromManifest_EnvImages(t *testing.T) {
 	require.Contains(t, images, "app:v1.0.0")
 	require.Contains(t, images, "helper:v1.0.0")
 	require.Contains(t, images, "tool:v2.0.0")
+}
+
+func TestExtractImagesFromManifest_EnvNonImageValuesWithColon_AreIgnored(t *testing.T) {
+	mockParser := &mockManifestParser{
+		manifests: []*unstructured.Unstructured{
+			createDeploymentWithEnvImages([]containerSpec{
+				{
+					name:  "app",
+					image: "app:v1.0.0",
+					envVars: []envVar{
+						{name: "JAVA_TOOL_OPTIONS", value: "-XX:UseAVX=2"},
+						{name: "HELPER_IMAGE", value: "helper:v1.0.0"},
+					},
+				},
+			}),
+		},
+	}
+	manifest, _ := contentprovider.NewManifest(mockParser)
+
+	images, err := manifest.ExtractImagesFromManifest("test.yaml")
+	require.NoError(t, err)
+	require.Len(t, images, 2)
+	require.Contains(t, images, "app:v1.0.0")
+	require.Contains(t, images, "helper:v1.0.0")
+}
+
+func TestExtractImagesFromManifest_EnvImageWithDisallowedTag_ReturnsError(t *testing.T) {
+	mockParser := &mockManifestParser{
+		manifests: []*unstructured.Unstructured{
+			createDeploymentWithEnvImages([]containerSpec{
+				{
+					name:  "app",
+					image: "app:v1.0.0",
+					envVars: []envVar{
+						{name: "HELPER_IMAGE", value: "helper:latest"},
+					},
+				},
+			}),
+		},
+	}
+	manifest, _ := contentprovider.NewManifest(mockParser)
+
+	_, err := manifest.ExtractImagesFromManifest("test.yaml")
+	require.ErrorIs(t, err, image.ErrDisallowedTag)
 }
 
 func TestExtractImagesFromManifest_DisallowedTag(t *testing.T) {
@@ -376,4 +451,86 @@ func createUnsupportedResource(kind, name string) *unstructured.Unstructured {
 			},
 		},
 	}
+}
+
+const manifestTestDigest = "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+
+// Same value in a container image field (always validated) and in an env var (only image-like values are detected).
+func TestExtractImagesFromManifest_ImageFieldVersusEnvValue(t *testing.T) {
+	tests := []struct {
+		name            string
+		value           string
+		imageFieldFails bool
+		envDetected     bool
+		envFails        bool
+	}{
+		{name: "tag", value: "registry.io/nginx:1.20", envDetected: true},
+		{name: "digest", value: "registry.io/nginx@" + manifestTestDigest, envDetected: true},
+		{name: "tag and digest", value: "registry.io/nginx:1.20@" + manifestTestDigest, envDetected: true},
+		{name: "plain image name", value: "nginx", imageFieldFails: true},
+		{name: "plain image name with registry", value: "registry.io/nginx", imageFieldFails: true},
+		{name: "bare word", value: "true", imageFieldFails: true},
+		{name: "latest tag", value: "registry.io/nginx:latest", imageFieldFails: true, envFails: true},
+		{name: "main tag", value: "registry.io/nginx:main", imageFieldFails: true, envFails: true},
+		{name: "http url", value: "http://host:8080", imageFieldFails: true},
+		{name: "oci url", value: "oci://registry.io/nginx:1.20", imageFieldFails: true},
+		{name: "scp style git url", value: "git@github.com:org/repo.git", imageFieldFails: true},
+		{name: "absolute path", value: "/usr/local/bin/app", imageFieldFails: true},
+		{name: "path with colon", value: "/usr/local/bin/app:1.0", imageFieldFails: true},
+		{name: "windows path", value: `C:\Windows\app.exe`, imageFieldFails: true},
+		{name: "java option", value: "-XX:UseAVX=2", imageFieldFails: true},
+		{name: "assignment with colon", value: "KEY=value:other", imageFieldFails: true},
+		{name: "uppercase repository", value: "Nginx:1.20", imageFieldFails: true},
+		{name: "truncated digest", value: "nginx@sha256:abc123", imageFieldFails: true},
+		{name: "empty", value: "", imageFieldFails: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name+" as image field", func(t *testing.T) {
+			images, err := extractImages(t, containerSpec{name: "app", image: tt.value})
+
+			if tt.imageFieldFails {
+				require.Error(t, err)
+				return
+			}
+
+			require.NoError(t, err)
+			require.Equal(t, []string{tt.value}, images)
+		})
+
+		t.Run(tt.name+" as env value", func(t *testing.T) {
+			const mainImage = "registry.io/app:v1.0.0"
+
+			images, err := extractImages(t, containerSpec{
+				name:    "app",
+				image:   mainImage,
+				envVars: []envVar{{name: "SOME_VAR", value: tt.value}},
+			})
+
+			if tt.envFails {
+				require.Error(t, err)
+				return
+			}
+
+			require.NoError(t, err)
+
+			if tt.envDetected {
+				require.ElementsMatch(t, []string{mainImage, tt.value}, images)
+			} else {
+				require.Equal(t, []string{mainImage}, images)
+			}
+		})
+	}
+}
+
+func extractImages(t *testing.T, container containerSpec) ([]string, error) {
+	t.Helper()
+
+	mockParser := &mockManifestParser{
+		manifests: []*unstructured.Unstructured{createDeploymentWithEnvImages([]containerSpec{container})},
+	}
+	manifest, err := contentprovider.NewManifest(mockParser)
+	require.NoError(t, err)
+
+	return manifest.ExtractImagesFromManifest("test.yaml")
 }

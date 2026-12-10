@@ -82,13 +82,12 @@ func extractFromContainers(manifest *unstructured.Unstructured, imageSet map[str
 			continue
 		}
 
+		// The image field must always be a valid image reference, so it is validated without the candidate check.
 		if img, found, _ := unstructured.NestedString(containerMap, "image"); found {
-			if image.IsImageReferenceCandidate(img) {
-				if _, err := image.ValidateAndParseImageInfo(img); err != nil {
-					return fmt.Errorf("invalid img %q in %v: %w", img, path, err)
-				}
-				imageSet[img] = struct{}{}
+			if _, err := image.ValidateAndParseImageInfo(img); err != nil {
+				return fmt.Errorf("invalid img %q in %v: %w", img, path, err)
 			}
+			imageSet[img] = struct{}{}
 		}
 
 		if err := extractFromEnv(containerMap, imageSet); err != nil {
