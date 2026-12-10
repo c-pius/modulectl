@@ -13,7 +13,7 @@
 
 Env values are free text, and a bare name such as `true` or `nginx` is also a valid image name. Values without a tag or digest are therefore never treated as images. An unpinned image in an env var, for example `HELPER_IMAGE=nginx`, is not reported. Values such as `-XX:UseAVX=2` are not valid references and are ignored.
 
-Env var names are not used for detection, except for the exemptions in `ignoredEnvVars`, to stay compatible with existing modules.
+Env var names are not used for detection, to stay compatible with existing modules. Names are only used to skip the env vars listed in ignoredEnvVars.
 
 ### Values That Look Like Images
 
