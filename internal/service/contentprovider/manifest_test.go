@@ -119,13 +119,16 @@ func TestExtractImagesFromManifest_InvalidContainerImage_ReturnsError(t *testing
 	tests := []struct {
 		name          string
 		img           string
-		expectedError error
+		expectedError string
 	}{
-		{name: "empty image", img: "", expectedError: image.ErrEmptyImageURL},
-		{name: "missing tag", img: "this-is-not-an-image", expectedError: image.ErrNoTagOrDigest},
-		{name: "uppercase repository", img: "Nginx:1.0", expectedError: nil},
-		{name: "truncated digest", img: "nginx@sha256:abc123", expectedError: nil},
-		{name: "not an image", img: "-XX:UseAVX=2", expectedError: nil},
+		{name: "empty image", img: "", expectedError: image.ErrEmptyImageURL.Error()},
+		{name: "missing tag", img: "this-is-not-an-image", expectedError: image.ErrNoTagOrDigest.Error()},
+		{name: "disallowed tag", img: "registry.io/app:latest", expectedError: image.ErrDisallowedTag.Error()},
+		{name: "uppercase repository", img: "Nginx:1.0", expectedError: "must be lowercase"},
+		{name: "truncated digest", img: "nginx@sha256:abc123", expectedError: "invalid reference format"},
+		{name: "java option", img: "-XX:UseAVX=2", expectedError: "must be lowercase"},
+		{name: "url", img: "http://host:8080", expectedError: "invalid reference format"},
+		{name: "file path", img: "/usr/local/bin/app:1.0", expectedError: "invalid reference format"},
 	}
 
 	for _, tt := range tests {
@@ -138,11 +141,8 @@ func TestExtractImagesFromManifest_InvalidContainerImage_ReturnsError(t *testing
 			manifest, _ := contentprovider.NewManifest(mockParser)
 
 			_, err := manifest.ExtractImagesFromManifest("test.yaml")
-			require.Error(t, err)
 
-			if tt.expectedError != nil {
-				require.ErrorIs(t, err, tt.expectedError)
-			}
+			require.ErrorContains(t, err, tt.expectedError)
 		})
 	}
 }
